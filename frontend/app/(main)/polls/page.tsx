@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { backendFetch } from "@/lib/api";
+import CreateEventModal from "@/components/CreateEventModal";
 
 interface EventItem {
   id: string;
@@ -19,11 +20,7 @@ export default function PollsPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [betAmounts, setBetAmounts] = useState<Record<string, number>>({});
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [closeAt, setCloseAt] = useState("");
-
+  const [betAmounts, setBetAmounts] = useState<Record<string, string>>({});
   const fetchEvents = () =>
     backendFetch<EventItem[]>("/events")
       .then(setEvents)
@@ -33,39 +30,14 @@ export default function PollsPage() {
     fetchEvents();
   }, []);
 
-  const myBets = useMemo(() => events.filter((e) => e.user_has_bet), [events]);
-  const others = useMemo(() => events.filter((e) => !e.user_has_bet), [events]);
-
-  const submitEvent = async () => {
-    if (!title.trim()) {
-      setError("Title is required");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      await backendFetch("/events", {
-        method: "POST",
-        body: JSON.stringify({
-          title,
-          description: description || null,
-          close_at: closeAt ? new Date(closeAt).toISOString() : null
-        })
-      });
-      setTitle("");
-      setDescription("");
-      setCloseAt("");
-      fetchEvents();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const visibleEvents = useMemo(() => events.filter((e) => e.status !== "resolved"), [events]);
+  const myBets = useMemo(() => visibleEvents.filter((e) => e.user_has_bet), [visibleEvents]);
+  const others = useMemo(() => visibleEvents.filter((e) => !e.user_has_bet), [visibleEvents]);
 
   const placeBet = async (eventId: string, side: "yes" | "no") => {
-    const amount = betAmounts[eventId];
-    if (!amount || amount <= 0) {
+    const amountStr = betAmounts[eventId];
+    const amount = Number(amountStr);
+    if (!amountStr || Number.isNaN(amount) || amount <= 0) {
       setError("Enter a bet amount");
       return;
     }
@@ -100,7 +72,7 @@ export default function PollsPage() {
           min={1}
           value={betAmounts[event.id] ?? ""}
           onChange={(e) =>
-            setBetAmounts((prev) => ({ ...prev, [event.id]: Number(e.target.value) }))
+            setBetAmounts((prev) => ({ ...prev, [event.id]: e.target.value }))
           }
           placeholder="Amount"
           className="flex-1 rounded-lg bg-stone/60 px-3 py-2 text-sm"
@@ -128,35 +100,10 @@ export default function PollsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="card space-y-3">
-        <h2 className="text-lg font-semibold">Create Event</h2>
-        <input
-          className="w-full rounded-lg bg-stone/60 px-3 py-2 text-sm"
-          placeholder="Event title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <textarea
-          className="w-full rounded-lg bg-stone/60 px-3 py-2 text-sm"
-          placeholder="Description (optional)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        <input
-          type="datetime-local"
-          className="w-full rounded-lg bg-stone/60 px-3 py-2 text-sm"
-          value={closeAt}
-          onChange={(e) => setCloseAt(e.target.value)}
-        />
-        <button
-          className="w-full py-2 rounded-lg bg-lime text-ink font-semibold"
-          onClick={submitEvent}
-          disabled={loading}
-        >
-          Create
-        </button>
-        {error ? <div className="text-xs text-rose">{error}</div> : null}
-      </section>
+      <div className="flex items-center justify-end">
+        <CreateEventModal onCreated={fetchEvents} />
+      </div>
+      {error ? <div className="text-xs text-rose">{error}</div> : null}
 
       {myBets.length > 0 ? (
         <section className="space-y-3">

@@ -11,7 +11,9 @@ const config: Config = {
         fog: "#9CA3AF",
         lime: "#7CFF6B",
         cyan: "#33D6FF",
-        rose: "#FF4D67"
+        rose: "#FF4D67",
+        sun: "#F7D24C",
+        violet: "#8B5CF6"
       }
     }
   },

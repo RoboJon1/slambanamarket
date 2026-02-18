@@ -24,8 +24,9 @@ export default function ResolvePage() {
   }, []);
 
   const ordered = useMemo(() => {
-    const closed = events.filter((e) => e.status === "closed");
-    const others = events.filter((e) => e.status !== "closed");
+    const active = events.filter((e) => e.status !== "resolved");
+    const closed = active.filter((e) => e.status === "closed");
+    const others = active.filter((e) => e.status !== "closed");
     return [...closed, ...others];
   }, [events]);
 
@@ -47,6 +48,20 @@ export default function ResolvePage() {
     }
   };
 
+  const closeEvent = async (eventId: string) => {
+    setError(null);
+    try {
+      await backendFetch(`/events/${eventId}/close`, { method: "POST" });
+      setEvents((prev) =>
+        prev.map((event) =>
+          event.id === eventId ? { ...event, status: "closed" } : event
+        )
+      );
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">Resolve Events</h2>
@@ -58,6 +73,14 @@ export default function ResolvePage() {
               <div className="font-semibold">{event.title}</div>
               <div className="text-xs text-fog">Status: {event.status}</div>
             </div>
+            {event.status === "open" ? (
+              <button
+                className="px-3 py-1 rounded-lg border border-stone/60 text-fog text-xs"
+                onClick={() => closeEvent(event.id)}
+              >
+                Close
+              </button>
+            ) : null}
           </div>
           <div className="flex gap-2">
             {["yes", "no", "invalid"].map((opt) => (

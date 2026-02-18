@@ -249,8 +249,8 @@ def resolve_event(
             for bet in bets:
                 bettor = db.query(models.User).filter_by(id=bet.user_id).one()
                 bettor.coins += bet.amount
-            db.add(models.LedgerEntry(
-                id=str(uuid4()),
+                db.add(models.LedgerEntry(
+                    id=str(uuid4()),
                     user_id=bettor.id,
                     event_id=event.id,
                     delta=bet.amount,
