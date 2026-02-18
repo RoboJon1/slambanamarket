@@ -48,6 +48,22 @@ class BetOut(BaseModel):
     created_at: datetime
 
 
+class BetUserOut(BaseModel):
+    id: str
+    discord_user_id: str
+    discord_username: str
+    discord_avatar_url: Optional[str] = None
+
+
+class EventBetOut(BaseModel):
+    id: str
+    event_id: str
+    side: str
+    amount: int
+    created_at: datetime
+    user: BetUserOut
+
+
 class ResolutionPropose(BaseModel):
     result: str = Field(pattern="^(yes|no|invalid)$")
 
@@ -62,6 +78,7 @@ class ResolutionOut(BaseModel):
 
 
 class LeaderboardEntry(BaseModel):
+    id: str
     discord_user_id: str
     discord_username: str
     discord_avatar_url: Optional[str]
@@ -70,4 +87,17 @@ class LeaderboardEntry(BaseModel):
 
 class ProfileOut(BaseModel):
     user: UserOut
+    bets: List[BetOut]
+
+
+class UserPublicOut(BaseModel):
+    id: str
+    discord_user_id: str
+    discord_username: str
+    discord_avatar_url: Optional[str] = None
+    coins: int
+
+
+class ProfilePublicOut(BaseModel):
+    user: UserPublicOut
     bets: List[BetOut]

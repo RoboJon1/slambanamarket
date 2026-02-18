@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { backendFetch } from "@/lib/api";
+import UserProfileModal from "@/components/UserProfileModal";
 
 interface LeaderboardEntry {
+  id: string;
   discord_user_id: string;
   discord_username: string;
   discord_avatar_url?: string | null;
@@ -13,6 +15,8 @@ interface LeaderboardEntry {
 
 export default function LeaderboardPage() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     backendFetch<LeaderboardEntry[]>("/leaderboard").then(setEntries).catch(() => setEntries([]));
@@ -23,7 +27,14 @@ export default function LeaderboardPage() {
       <h2 className="text-lg font-semibold">Leaderboard</h2>
       <div className="space-y-2">
         {entries.map((entry, index) => (
-          <div key={entry.discord_user_id} className="card flex items-center justify-between">
+          <button
+            key={entry.id}
+            className="card flex items-center justify-between w-full text-left"
+            onClick={() => {
+              setProfileUserId(entry.id);
+              setProfileOpen(true);
+            }}
+          >
             <div className="flex items-center gap-3">
               {entry.discord_avatar_url ? (
                 <Image
@@ -42,9 +53,14 @@ export default function LeaderboardPage() {
               </div>
             </div>
             <div className="text-sm text-fog">{entry.coins.toLocaleString()} coins</div>
-          </div>
+          </button>
         ))}
       </div>
+      <UserProfileModal
+        open={profileOpen}
+        userId={profileUserId}
+        onClose={() => setProfileOpen(false)}
+      />
     </div>
   );
 }

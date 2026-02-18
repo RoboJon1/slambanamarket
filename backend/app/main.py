@@ -137,14 +137,28 @@ def place_bet(
         raise HTTPException(status_code=400, detail="Insufficient coins")
 
     user.coins -= payload.amount
-    bet = models.Bet(
-        id=str(uuid4()),
-        event_id=event.id,
-        user_id=user.id,
-        side=models.BetSide(payload.side),
-        amount=payload.amount,
+    existing_bets = (
+        db.query(models.Bet)
+        .filter_by(event_id=event.id, user_id=user.id, side=models.BetSide(payload.side))
+        .order_by(models.Bet.created_at.asc())
+        .all()
     )
-    db.add(bet)
+    if existing_bets:
+        bet = existing_bets[0]
+        existing_total = sum(b.amount for b in existing_bets)
+        bet.amount = existing_total + payload.amount
+        bet.created_at = datetime.utcnow()
+        for extra in existing_bets[1:]:
+            db.delete(extra)
+    else:
+        bet = models.Bet(
+            id=str(uuid4()),
+            event_id=event.id,
+            user_id=user.id,
+            side=models.BetSide(payload.side),
+            amount=payload.amount,
+        )
+        db.add(bet)
     db.add(models.LedgerEntry(
         id=str(uuid4()),
         user_id=user.id,
@@ -278,6 +292,57 @@ def resolve_event(
     return {"status": "resolved"}
 
 
+@app.get("/events/{event_id}/bets", response_model=List[schemas.EventBetOut])
+def event_bets(
+    event_id: str,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    event = db.query(models.Event).filter_by(id=event_id).one_or_none()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    bets = (
+        db.query(models.Bet)
+        .filter_by(event_id=event.id)
+        .order_by(models.Bet.created_at.desc())
+        .all()
+    )
+    merged = {}
+    for bet in bets:
+        key = (bet.user_id, bet.side.value)
+        if key not in merged:
+            merged[key] = {
+                "id": bet.id,
+                "event_id": bet.event_id,
+                "side": bet.side.value,
+                "amount": bet.amount,
+                "created_at": bet.created_at,
+                "user": bet.user,
+            }
+        else:
+            merged[key]["amount"] += bet.amount
+            if bet.created_at > merged[key]["created_at"]:
+                merged[key]["created_at"] = bet.created_at
+    merged_bets = list(merged.values())
+    merged_bets.sort(key=lambda item: item["created_at"], reverse=True)
+    return [
+        schemas.EventBetOut(
+            id=item["id"],
+            event_id=item["event_id"],
+            side=item["side"],
+            amount=item["amount"],
+            created_at=item["created_at"],
+            user=schemas.BetUserOut(
+                id=item["user"].id,
+                discord_user_id=item["user"].discord_user_id,
+                discord_username=item["user"].discord_username,
+                discord_avatar_url=item["user"].discord_avatar_url,
+            ),
+        )
+        for item in merged_bets
+    ]
+
+
 @app.get("/leaderboard", response_model=List[schemas.LeaderboardEntry])
 def leaderboard(
     db: Session = Depends(get_db),
@@ -286,6 +351,7 @@ def leaderboard(
     users = db.query(models.User).order_by(models.User.coins.desc()).limit(100).all()
     return [
         schemas.LeaderboardEntry(
+            id=u.id,
             discord_user_id=u.discord_user_id,
             discord_username=u.discord_username,
             discord_avatar_url=u.discord_avatar_url,
@@ -312,3 +378,40 @@ def profile_bets(
         for b in bets
     ]
     return schemas.ProfileOut(user=user, bets=bet_out)
+
+
+@app.get("/users/{user_id}/profile", response_model=schemas.ProfilePublicOut)
+def user_profile(
+    user_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    target = db.query(models.User).filter_by(id=user_id).one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    bets = (
+        db.query(models.Bet)
+        .filter_by(user_id=target.id)
+        .order_by(models.Bet.created_at.desc())
+        .all()
+    )
+    bet_out = [
+        schemas.BetOut(
+            id=b.id,
+            event_id=b.event_id,
+            side=b.side.value,
+            amount=b.amount,
+            created_at=b.created_at,
+        )
+        for b in bets
+    ]
+    return schemas.ProfilePublicOut(
+        user=schemas.UserPublicOut(
+            id=target.id,
+            discord_user_id=target.discord_user_id,
+            discord_username=target.discord_username,
+            discord_avatar_url=target.discord_avatar_url,
+            coins=target.coins,
+        ),
+        bets=bet_out,
+    )
